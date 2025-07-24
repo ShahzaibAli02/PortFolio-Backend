@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+const mongoose = require("mongoose");
 
 const keyFeatureSchema = new mongoose.Schema({
   feature: { type: String, required: true },
@@ -13,9 +13,14 @@ const projectSchema = new mongoose.Schema(
     keyFeatureDescription: { type: String, required: true },
     appStoreLink: { type: String },
     playStoreLink: { type: String },
-    images: [String] // array of image URLs
+    images: [
+      {
+        url: String,
+        public_id: String,
+      },
+    ],
   },
   { timestamps: true }
 );
 
-module.exports = mongoose.model('Project', projectSchema);
+module.exports = mongoose.model("Project", projectSchema);
