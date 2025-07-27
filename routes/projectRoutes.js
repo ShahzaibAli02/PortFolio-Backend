@@ -2,7 +2,8 @@ const express = require("express");
 const router = express.Router();
 const Project = require("../models/Project");
 const upload = require("../middleware/upload");
-const cloudinary = require("../config/cloudinary");
+const fs = require("fs");
+const path = require("path");
 
 /**
  * @swagger
@@ -105,10 +106,7 @@ router.post("/", upload.array("images", 10), async (req, res) => {
     } = req.body;
 
     const images = req.files
-      ? req.files.map((file) => ({
-          url: file.path, // Cloudinary URL
-          public_id: file.filename, // public_id for deleting later
-        }))
+      ? req.files.map((f) => `/uploads/${f.filename}`)
       : [];
 
     const project = await Project.create({
@@ -207,52 +205,40 @@ router.get("/:id", async (req, res) => {
 router.put("/:id", upload.array("images", 10), async (req, res) => {
   try {
     const project = await Project.findById(req.params.id);
-    if (!project) return res.status(404).json({ message: "Project not found" });
+    if (!project) return res.status(404).json({ message: "Not found" });
 
     // Parse keyFeatures if provided
     if (req.body.keyFeatures) {
       req.body.keyFeatures = JSON.parse(req.body.keyFeatures);
     }
 
-    // Parse removeImages list if provided
-    let removeImages = [];
+    // Add newly uploaded images
+    const newImages = req.files
+      ? req.files.map((f) => `/uploads/${f.filename}`)
+      : [];
+    let updatedImages = project.images.concat(newImages);
+
+    // Remove images if requested
     if (req.body.removeImages) {
-      removeImages = JSON.parse(req.body.removeImages); // array of public_ids
+      const removeList = JSON.parse(req.body.removeImages);
+      updatedImages = updatedImages.filter((imgPath) => {
+        if (removeList.includes(imgPath)) {
+          const filePath = path.join(__dirname, "..", imgPath);
+          if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+          return false; // remove from array
+        }
+        return true; // keep
+      });
     }
 
-    // 1️⃣ Remove selected images from Cloudinary
-    let remainingImages = project.images.filter((img) => {
-      if (removeImages.includes(img.public_id)) {
-        cloudinary.uploader.destroy(img.public_id); // async delete
-        return false; // filter out removed images
-      }
-      return true; // keep other images
-    });
-
-    // 2️⃣ Upload new images (if any)
-    const newImages = req.files
-      ? req.files.map((file) => ({
-          url: file.path, // Cloudinary secure URL
-          public_id: file.filename, // public_id for future deletion
-        }))
-      : [];
-
-    // Combine remaining old + new
-    const finalImages = remainingImages.concat(newImages);
-
-    // 3️⃣ Update project in DB
     const updatedProject = await Project.findByIdAndUpdate(
       req.params.id,
-      {
-        ...req.body,
-        images: finalImages,
-      },
+      { ...req.body, images: updatedImages },
       { new: true }
     );
 
     res.json(updatedProject);
   } catch (err) {
-    console.error(err);
     res.status(400).json({ error: err.message });
   }
 });
@@ -262,12 +248,11 @@ router.delete("/:id", async (req, res) => {
     const project = await Project.findById(req.params.id);
     if (!project) return res.status(404).json({ message: "Not found" });
 
-    // Delete from Cloudinary
-    for (let img of project.images) {
-      if (img.public_id) {
-        await cloudinary.uploader.destroy(img.public_id);
-      }
-    }
+    // Delete all images from disk
+    project.images.forEach((imgPath) => {
+      const filePath = path.join(__dirname, "..", imgPath);
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    });
 
     await project.deleteOne();
     res.json({ message: "Project & images deleted successfully" });

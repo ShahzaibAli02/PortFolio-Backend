@@ -13,12 +13,7 @@ const projectSchema = new mongoose.Schema(
     keyFeatureDescription: { type: String, required: true },
     appStoreLink: { type: String },
     playStoreLink: { type: String },
-    images: [
-      {
-        url: String,
-        public_id: String,
-      },
-    ],
+    images: [String], // ✅ now just an array of strings
   },
   { timestamps: true }
 );
