@@ -4,6 +4,8 @@ const mongoose = require("mongoose");
 const cors = require("cors");
 
 const projectRoutes = require("./routes/projectRoutes");
+const authRoutes = require("./routes/auth");
+
 const { swaggerUi, swaggerSpec } = require("./swagger");
 
 const app = express();
@@ -22,6 +24,7 @@ mongoose
   .catch((err) => console.log("❌ MongoDB connection error:", err));
 
 app.use("/api/projects", projectRoutes);
+app.use("/api/auth", authRoutes);
 
 app.get("/", (req, res) => res.send("Project CRUD API running..."));
 

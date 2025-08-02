@@ -89,8 +89,25 @@ const path = require("path");
  *         description: Project created
  */
 router.get("/", async (req, res) => {
-  const projects = await Project.find();
-  res.json(projects);
+  const page = parseInt(req.query.page) || 1; // default to page 1
+  const limit = parseInt(req.query.limit) || 5; // default to 5 per page
+
+  try {
+    const total = await Project.countDocuments();
+    const projects = await Project.find()
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .sort({ createdAt: -1 }); // optional: newest first
+
+    res.json({
+      projects,
+      total,
+      page,
+      hasMore: page * limit < total,
+    });
+  } catch (err) {
+    res.status(500).json({ error: "Server Error" });
+  }
 });
 
 router.post("/", upload.array("images", 10), async (req, res) => {
@@ -172,7 +189,7 @@ router.post("/", upload.array("images", 10), async (req, res) => {
  *                 type: string
  *               playStoreLink:
  *                 type: string
- *               removeImages:
+ *               removedImages:
  *                 type: string
  *                 example: '["/uploads/old-image1.jpg","/uploads/old-image2.jpg"]'
  *               images:
@@ -219,8 +236,9 @@ router.put("/:id", upload.array("images", 10), async (req, res) => {
     let updatedImages = project.images.concat(newImages);
 
     // Remove images if requested
-    if (req.body.removeImages) {
-      const removeList = JSON.parse(req.body.removeImages);
+    if (req.body.removedImages) {
+      // const removeList = JSON.parse(req.body.removedImages);
+      const removeList = req.body.removedImages;
       updatedImages = updatedImages.filter((imgPath) => {
         if (removeList.includes(imgPath)) {
           const filePath = path.join(__dirname, "..", imgPath);
